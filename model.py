@@ -838,14 +838,18 @@ class PointTransformerV3(PointModule):
             bn_layer = partial(
                 PDNorm,
                 norm_layer=partial(
-                    nn.BatchNorm1d, eps=1e-3, momentum=0.01, affine=pdnorm_affine
+                    # CHANGED: Use LayerNorm instead of BatchNorm1d
+                    nn.LayerNorm, eps=1e-5, elementwise_affine=pdnorm_affine
                 ),
                 conditions=pdnorm_conditions,
                 decouple=pdnorm_decouple,
                 adaptive=pdnorm_adaptive,
             )
         else:
-            bn_layer = partial(nn.BatchNorm1d, eps=1e-3, momentum=0.01)
+            # CHANGED: Replaced BatchNorm1d with LayerNorm to make patches 
+            # completely batch-independent and remove train/val lag.
+            bn_layer = partial(nn.LayerNorm, eps=1e-5)
+
         if pdnorm_ln:
             ln_layer = partial(
                 PDNorm,
