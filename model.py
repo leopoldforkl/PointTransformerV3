@@ -816,6 +816,7 @@ class PointTransformerV3(PointModule):
         pdnorm_adaptive=False,
         pdnorm_affine=True,
         pdnorm_conditions=("ScanNet", "S3DIS", "Structured3D"),
+        norm_type="layernorm",  # "layernorm" | "batchnorm" | "none"
     ):
         super().__init__()
         self.num_stages = len(enc_depths)
@@ -833,12 +834,20 @@ class PointTransformerV3(PointModule):
         assert self.cls_mode or self.num_stages == len(dec_num_head) + 1
         assert self.cls_mode or self.num_stages == len(dec_patch_size) + 1
 
-        # norm layers
+        # norm layers — selected via norm_type for embedding / pooling / unpooling.
+        # Transformer attention blocks always use LayerNorm regardless of this setting.
+        _norm_type = str(norm_type).lower()
+        if _norm_type == "batchnorm":
+            _base_bn = partial(nn.BatchNorm1d, eps=1e-5)
+        elif _norm_type == "none":
+            _base_bn = nn.Identity
+        else:  # default: layernorm
+            _base_bn = partial(nn.LayerNorm, eps=1e-5)
+
         if pdnorm_bn:
             bn_layer = partial(
                 PDNorm,
                 norm_layer=partial(
-                    # CHANGED: Use LayerNorm instead of BatchNorm1d
                     nn.LayerNorm, eps=1e-5, elementwise_affine=pdnorm_affine
                 ),
                 conditions=pdnorm_conditions,
@@ -846,9 +855,7 @@ class PointTransformerV3(PointModule):
                 adaptive=pdnorm_adaptive,
             )
         else:
-            # CHANGED: Replaced BatchNorm1d with LayerNorm to make patches 
-            # completely batch-independent and remove train/val lag.
-            bn_layer = partial(nn.LayerNorm, eps=1e-5)
+            bn_layer = _base_bn
 
         if pdnorm_ln:
             ln_layer = partial(
